@@ -1,4 +1,3 @@
-import { prisma } from "@/lib/db/prisma";
 import { SERVICE_CATALOG_SEED } from "@/lib/server/service-catalog-seed";
 
 export type ServiceCatalogResponse = {
@@ -29,103 +28,23 @@ export type ServiceCatalogResponse = {
   }>;
 };
 
-let seedInProgress: Promise<void> | null = null;
-
-async function ensureServiceCatalogSeeded() {
-  const existingCount = await prisma.serviceCategory.count();
-  if (existingCount > 0) {
-    return;
-  }
-
-  if (!seedInProgress) {
-    seedInProgress = (async () => {
-      await prisma.$transaction(async (tx) => {
-        await tx.serviceCategory.createMany({
-          data: SERVICE_CATALOG_SEED.map((category) => ({
-            slug: category.slug,
-            name: category.name,
-            iconKey: category.iconKey,
-            color: category.color,
-            bg: category.bg,
-            sortOrder: category.sortOrder,
-            isActive: true,
-          })),
-        });
-
-        const createdCategories = await tx.serviceCategory.findMany({
-          select: { id: true, slug: true },
-        });
-
-        const categoryIdBySlug = new Map(createdCategories.map((category) => [category.slug, category.id]));
-
-        const serviceData = SERVICE_CATALOG_SEED.flatMap((category) => {
-          const categoryId = categoryIdBySlug.get(category.slug);
-          if (!categoryId) return [];
-
-          return category.services.map((service, index) => ({
-            categoryId,
-            slug: service.slug,
-            name: service.name,
-            description: service.description,
-            price: service.price,
-            originalPrice: null,
-            duration: service.duration,
-            rating: service.rating,
-            reviews: service.reviews,
-            image: service.image,
-            process: service.process,
-            deliveryTime: service.deliveryTime,
-            jobType: service.jobType,
-            sortOrder: index + 1,
-            isActive: true,
-          }));
-        });
-
-        if (serviceData.length > 0) {
-          await tx.service.createMany({
-            data: serviceData,
-          });
-        }
-      });
-    })()
-      .finally(() => {
-        seedInProgress = null;
-      });
-  }
-
-  await seedInProgress;
-}
-
 export async function getServiceCatalog(): Promise<ServiceCatalogResponse> {
-  await ensureServiceCatalogSeeded();
-
-  const categories = await prisma.serviceCategory.findMany({
-    where: { isActive: true },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: {
-      services: {
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      },
-    },
-  });
-
   return {
-    categories: categories.map((category) => ({
-      id: category.id,
+    categories: SERVICE_CATALOG_SEED.map((category) => ({
+      id: `category-${category.slug}`,
       slug: category.slug,
       name: category.name,
       iconKey: category.iconKey,
       color: category.color,
       bg: category.bg,
       sortOrder: category.sortOrder,
-      services: category.services.map((service) => ({
-        id: service.id,
+      services: category.services.map((service, index) => ({
+        id: `service-${category.slug}-${service.slug}`,
         slug: service.slug,
         name: service.name,
         description: service.description,
-        price: Number(service.price),
-        originalPrice: service.originalPrice ? Number(service.originalPrice) : null,
+        price: service.price,
+        originalPrice: null,
         duration: service.duration,
         rating: service.rating,
         reviews: service.reviews,
@@ -133,7 +52,7 @@ export async function getServiceCatalog(): Promise<ServiceCatalogResponse> {
         process: service.process,
         deliveryTime: service.deliveryTime,
         jobType: service.jobType,
-        sortOrder: service.sortOrder,
+        sortOrder: index + 1,
       })),
     })),
   };
