@@ -10,13 +10,33 @@ export const partnerJobTypes = {
 // The customer catalog uses trade names and title case; persist only the
 // canonical partner service spelling used by the matching guard.
 export function matchPartnerService(categoryName: string, serviceName: string) {
+  const key = serviceName.trim().toLowerCase();
+  // The legacy catalog combines several trades under Repairing. Only map
+  // unambiguous services; never infer a specific skill from a broad bundle.
+  const repairs: Record<string, [keyof typeof partnerJobTypes, string]> = {
+    "furniture repair": ["Carpentry", "Furniture repair"],
+    "door / window repair": ["Carpentry", "Door repair"],
+    "washing machine repair": ["Appliance Repair", "Washing machine repair"],
+    "fridge repair": ["Appliance Repair", "Refrigerator repair"],
+    "ac repair": ["Appliance Repair", "AC service"],
+    "ro / water purifier": ["Appliance Repair", "RO repair"],
+  };
+  if (categoryName === "Repairing") {
+    const match = repairs[key];
+    return match ? { type: partnerJobTypes[match[0]], service: match[1] } : null;
+  }
   const aliases: Record<string, keyof typeof partnerJobTypes> = {
-    Plumbing: "Plumber", Electrical: "Electrician", Cleaning: "House Help",
+    Plumbing: "Plumber", Electrical: "Electrician", Electrician: "Electrician", Cleaning: "House Help",
     "Chef / Cooking": "House Cooking", Grooming: "Haircut/Grooming",
   };
   const category = aliases[categoryName] ?? categoryName;
   if (!Object.hasOwn(partnerJobTypes, category)) return null;
-  const service = partnerCatalog[category]?.find(value => value.toLowerCase() === serviceName.trim().toLowerCase());
+  const aliasesByCategory: Record<string, Record<string, string>> = {
+    Electrician: { "wiring / rewiring": "Wiring", "geyser / heater repair": "Geyser repair" },
+    "House Cooking": { "home cook": "Daily cooking" },
+  };
+  const canonical = aliasesByCategory[category]?.[key];
+  const service = partnerCatalog[category]?.find(value => value.toLowerCase() === (canonical ?? key).toLowerCase());
   return { type: partnerJobTypes[category as keyof typeof partnerJobTypes], service: service ?? "" };
 }
 

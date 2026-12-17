@@ -16,8 +16,10 @@ const { partnerCatalog } = require("../lib/server/jobs/partner_catalog.ts");
 
 test("customer catalog labels resolve to canonical partner services", () => {
   assert.deepEqual(matchPartnerService("Plumbing", "Leak Repair"), { type: "PLUMBING", service: "Leak repair" });
-  assert.deepEqual(matchPartnerService("Electrician", "Wiring / Rewiring"), { type: "ELECTRICAL", service: "" });
+  assert.deepEqual(matchPartnerService("Electrician", "Wiring / Rewiring"), { type: "ELECTRICAL", service: "Wiring" });
   assert.equal(matchPartnerService("Unknown", "Leak Repair"), null);
+  assert.deepEqual(matchPartnerService("Repairing", "Fridge Repair"), { type: "APPLIANCE_REPAIR", service: "Refrigerator repair" });
+  assert.deepEqual(matchPartnerService("Grooming", "Haircut / Hair Styling"), { type: "GROOMING", service: "" });
 });
 
 test("every partner service maps to its job type and structured locality", () => {
