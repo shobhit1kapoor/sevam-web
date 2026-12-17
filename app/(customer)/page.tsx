@@ -15,16 +15,22 @@ import { estimatePrice } from "@/lib/utils/pricing";
 import { JOB_TYPE_META } from "@/types/job";
 import type { JobType } from "@/lib/generated/prisma/client";
 import type { LatLng } from "@/types/job";
+import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
+import { partnerJobTypes } from "@/lib/server/jobs/partner-booking";
 
-const JOB_TYPE_OPTIONS = Object.entries(JOB_TYPE_META).map(([value, meta]) => ({
+const JOB_TYPE_OPTIONS = Object.entries(partnerJobTypes).map(([category, value]) => ({
   value,
-  label: `${meta.icon} ${meta.label}`,
+  label: category,
 }));
 
 export default function CustomerHomePage() {
   const router = useRouter();
 
   const [type,        setType]        = useState<JobType | "">("");
+  const [serviceName, setServiceName] = useState("");
+  const [city, setCity] = useState("");
+  const [area, setArea] = useState("");
+  const category = Object.keys(partnerJobTypes).find(key => partnerJobTypes[key as keyof typeof partnerJobTypes] === type);
   const [description, setDescription] = useState("");
   const [address,     setAddress]     = useState("");
   const [location,    setLocation]    = useState<LatLng | null>(null);
@@ -42,6 +48,7 @@ export default function CustomerHomePage() {
     setError(null);
 
     if (!type)     return setError("Please select a job type.");
+    if (!serviceName || !city.trim() || !area.trim()) return setError("Select a service and enter your city and area.");
     if (!address)  return setError("Please enter your address.");
     if (!location) return setError("Please pick your location on the map.");
     if (description.length < 10) return setError("Description must be at least 10 characters.");
@@ -49,6 +56,7 @@ export default function CustomerHomePage() {
     setLoading(true);
     const result = await createJob({
       type: type as JobType,
+      serviceName, city, area,
       description,
       address,
       lat: location.lat,
@@ -78,8 +86,13 @@ export default function CustomerHomePage() {
           options={JOB_TYPE_OPTIONS}
           placeholder="Choose a service…"
           value={type}
-          onChange={(e) => setType(e.target.value as JobType)}
+          onChange={(e) => { setType(e.target.value as JobType); setServiceName(""); }}
         />
+        {category && <Select label="Specific service" placeholder="Choose a service"
+          options={partnerCatalog[category].map(value => ({ value, label: value }))}
+          value={serviceName} onChange={e => setServiceName(e.target.value)} />}
+        <Input label="City" value={city} onChange={e => setCity(e.target.value)} maxLength={120} />
+        <Input label="Area" value={area} onChange={e => setArea(e.target.value)} maxLength={200} />
 
         {/* Description */}
         <Textarea

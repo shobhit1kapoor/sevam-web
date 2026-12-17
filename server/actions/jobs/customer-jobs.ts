@@ -81,6 +81,7 @@ export async function getJobDetails(
       worker: {
         include: { user: { select: { name: true, phone: true } } },
       },
+      assignment: { select: { workerStatus: true } },
       payment: {
         select: { id: true, status: true, amount: true, razorpayOrderId: true },
       },
@@ -98,6 +99,7 @@ export async function getJobDetails(
   }
 
   const details: JobDetails = {
+    workerStatus: job.assignment?.workerStatus ?? null,
     id:             job.id,
     type:           job.type,
     status:         job.status,

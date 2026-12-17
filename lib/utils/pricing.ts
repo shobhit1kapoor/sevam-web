@@ -11,6 +11,10 @@ const BASE_PRICE: Record<JobType, number> = {
   CLEANING:         350,
   AC_REPAIR:        700,
   APPLIANCE_REPAIR: 500,
+  COOKING:          0,
+  LABOUR:           0,
+  GROOMING:         0,
+  PEST_CONTROL:     0,
   OTHER:            300,
 };
 

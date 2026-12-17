@@ -4,13 +4,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getSession } from "@/lib/auth/session";
 import { estimatePrice } from "@/lib/utils/pricing";
-import { findNearbyWorkers } from "./find-nearby-workers";
-import { sendPushToMany } from "@/lib/utils/notifications";
 import { checkRateLimit, customerJobLimiter } from "@/lib/utils/rate-limit";
 import { sanitizeDescription, sanitizeAddress } from "@/lib/utils/sanitize";
 import { captureError } from "@/lib/utils/monitoring";
 import { JobTypeSchema, LatitudeSchema, LongitudeSchema } from "@/lib/validation/schemas";
 import type { ActionResult } from "@/types/auth";
+import { partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
 
 // ─── Validation schema ────────────────────────────────────────────────────────
 
@@ -20,6 +19,9 @@ const JobSchema = z.object({
   address:     z.string().min(5, "Address is required"),
   lat:         LatitudeSchema,
   lng:         LongitudeSchema,
+  serviceName: z.string().max(100),
+  city: z.string().max(120),
+  area: z.string().max(200),
 });
 
 export type CreateJobInput = z.infer<typeof JobSchema>;
@@ -42,6 +44,8 @@ export async function createJob(
   }
 
   const { type, lat, lng } = parsed.data;
+  const metadata = partnerBookingMetadata(type, parsed.data.serviceName, parsed.data.city, parsed.data.area);
+  if (!metadata) return { ok: false, error: "Select a valid service, city and area.", code: "SERVER_ERROR" };
 
   // ── P0-B1: Redis rate limit after validation (no DB side effects yet) ──
   const rl = await checkRateLimit(customerJobLimiter, session.userId);
@@ -66,6 +70,7 @@ export async function createJob(
 
   // Estimate price (no worker location yet — use base price)
   const { total: estimatedPrice } = estimatePrice(type);
+  if (estimatedPrice <= 0) return { ok: false, error: "Pricing is not configured for this service.", code: "SERVER_ERROR" };
 
   try {
     // Create job
@@ -73,6 +78,7 @@ export async function createJob(
       data: {
         customerId:     session.userId,
         type,
+        ...metadata,
         description,
         address,
         lat,
@@ -82,36 +88,7 @@ export async function createJob(
       },
     });
 
-    // Notify nearby workers — non-critical, errors are captured but don't fail the action
-    try {
-      const nearbyWorkers = await findNearbyWorkers({ lat, lng, jobType: type });
-      if (nearbyWorkers.length > 0) {
-        const workerUserIds = nearbyWorkers.map((w) => w.userId);
-
-        // Fetch FCM tokens — sendPushToMany requires device tokens, not user IDs
-        const workerUsers = await prisma.user.findMany({
-          where:  { id: { in: workerUserIds } },
-          select: { fcmToken: true },
-        });
-        const fcmTokens = workerUsers
-          .map((u) => u.fcmToken)
-          .filter((t): t is string => !!t);
-
-        if (fcmTokens.length > 0) {
-          await sendPushToMany(fcmTokens, {
-            title: "New Job Available",
-            body:  `${type.replace(/_/g, " ")} job near you — ₹${estimatedPrice}`,
-            data:  { jobId: job.id },
-          });
-        }
-      }
-    } catch (notifyErr) {
-      captureError(notifyErr, {
-        action: "createJob:notifyWorkers",
-        userId: session.userId,
-        jobId:  job.id,
-      });
-    }
+    // The database outbox dispatches eligible partner notifications.
 
     return { ok: true, data: { jobId: job.id, estimatedPrice } };
   } catch (err) {

@@ -14,6 +14,7 @@ import { JOB_STATUS_LABEL, JOB_STATUS_COLOR } from "@/types/job";
 import { formatPrice } from "@/lib/utils/pricing";
 import type { JobDetails } from "@/types/job";
 import type { LatLng } from "@/types/job";
+import { requestJobOtp } from "@/server/actions/jobs/request-job-otp";
 
 export default function TrackJobPage() {
   const { id }    = useParams<{ id: string }>();
@@ -21,6 +22,22 @@ export default function TrackJobPage() {
   const [worker,    setWorker]    = useState<LatLng | undefined>(undefined);
   const [loading,   setLoading]   = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [codeMessage, setCodeMessage] = useState<string | null>(null);
+
+  async function sendCode(kind: "START" | "COMPLETION") {
+    if (sendingCode) return;
+    setSendingCode(true);
+    setCodeMessage(null);
+    try {
+      const result = await requestJobOtp(id, kind);
+      setCodeMessage(result.ok ? "Code sent to your registered phone." : result.error ?? "Could not send the code.");
+    } catch {
+      setCodeMessage("Could not send the code. Please retry.");
+    } finally {
+      setSendingCode(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -42,6 +59,10 @@ export default function TrackJobPage() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   // Realtime worker location
   useEffect(() => {
@@ -144,6 +165,20 @@ export default function TrackJobPage() {
         <p className="rounded-xl bg-primary/10 px-4 py-3 text-sm text-primary text-center">
           Looking for a worker near you…
         </p>
+      )}
+      {((job.status === "ACCEPTED" && job.workerStatus === "ARRIVED") ||
+        (job.status === "IN_PROGRESS" && job.workerStatus === "STARTED")) && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">Service verification</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted">Send a code to your registered phone. Share it only when the worker is ready to {job.status === "ACCEPTED" ? "start" : "complete"} the job.</p>
+            <button type="button" disabled={sendingCode} className="rounded-lg bg-primary px-4 py-2 text-white disabled:opacity-50"
+              onClick={() => void sendCode(job.status === "ACCEPTED" ? "START" : "COMPLETION")}>
+              {sendingCode ? "Sending..." : "Send verification code"}
+            </button>
+            {codeMessage && <p role="status" className="text-sm">{codeMessage}</p>}
+          </CardContent>
+        </Card>
       )}
     </div>
   );
