@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { Select } from "@/components/ui/select";
@@ -12,7 +12,6 @@ import { Suspense } from "react";
 import { createJob } from "@/server/actions/jobs/create-job";
 import { formatPrice } from "@/lib/utils/pricing";
 import { estimatePrice } from "@/lib/utils/pricing";
-import { JOB_TYPE_META } from "@/types/job";
 import type { JobType } from "@/lib/generated/prisma/client";
 import type { LatLng } from "@/types/job";
 import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
@@ -36,6 +35,16 @@ export default function CustomerHomePage() {
   const [location,    setLocation]    = useState<LatLng | null>(null);
   const [error,       setError]       = useState<string | null>(null);
   const [loading,     setLoading]     = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedType = params.get("type") as JobType | null;
+    const requestedService = params.get("service") ?? "";
+    const entry = Object.entries(partnerJobTypes).find(([, value]) => value === requestedType);
+    if (!entry) return;
+    setType(entry[1]);
+    if (partnerCatalog[entry[0]]?.includes(requestedService)) setServiceName(requestedService);
+  }, []);
 
   const estimate = type ? estimatePrice(type as JobType) : null;
 
@@ -69,7 +78,7 @@ export default function CustomerHomePage() {
       return;
     }
 
-    router.push(`/jobs`);
+    router.push(`/track/${encodeURIComponent(result.data.jobId)}`);
   }
 
   return (
