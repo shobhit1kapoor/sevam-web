@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/db/prisma";
 import { getSession } from "@/lib/auth/session";
+import { trackingLocation } from "@/lib/server/jobs/tracking-location";
 import type { ActionResult } from "@/types/auth";
 import type { JobSummary, JobDetails } from "@/types/job";
 import type { JobStatus } from "@/lib/generated/prisma/client";
@@ -81,6 +82,7 @@ export async function getJobDetails(
       worker: {
         include: { user: { select: { name: true, phone: true } } },
       },
+      assignment: { select: { workerStatus: true, workerId: true, sharedLat: true, sharedLng: true, sharedLocationMs: true } },
       payment: {
         select: { id: true, status: true, amount: true, razorpayOrderId: true },
       },
@@ -88,6 +90,10 @@ export async function getJobDetails(
   });
 
   if (!job) return { ok: false, error: "Job not found.", code: "SERVER_ERROR" };
+
+  if (!["CUSTOMER", "WORKER", "ADMIN"].includes(session.userType)) {
+    return { ok: false, error: "Not authorised.", code: "SERVER_ERROR" };
+  }
 
   // Make sure the requester owns this job (or is an admin)
   if (session.userType === "CUSTOMER" && job.customerId !== session.userId) {
@@ -97,7 +103,10 @@ export async function getJobDetails(
     return { ok: false, error: "Not authorised.", code: "SERVER_ERROR" };
   }
 
+  const location = trackingLocation(job.status, job.assignment?.workerStatus,
+    job.assignment?.workerId === job.worker?.id ? job.assignment : null);
   const details: JobDetails = {
+    workerStatus: job.assignment?.workerStatus ?? null,
     id:             job.id,
     type:           job.type,
     status:         job.status,
@@ -111,8 +120,8 @@ export async function getJobDetails(
     acceptedAt:     job.acceptedAt,
     startedAt:      job.startedAt,
     completedAt:    job.completedAt,
-    workerLat:      job.worker?.lat,
-    workerLng:      job.worker?.lng,
+    workerLat:      location?.lat ?? null,
+    workerLng:      location?.lng ?? null,
     worker: job.worker
       ? {
           name:     job.worker.user.name,

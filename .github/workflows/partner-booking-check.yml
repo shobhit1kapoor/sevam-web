@@ -1,0 +1,30 @@
+name: Partner booking integration
+
+on:
+  pull_request:
+  push:
+    branches: ["codex/partner-booking-integration"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run prisma:generate
+      - run: npx tsc --noEmit --incremental false
+      - run: node --test scripts/test-partner-booking.cjs
+      - name: Verify production build with synthetic configuration
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+          JWT_SECRET: synthetic-build-only-secret-at-least-32-characters
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-anon
+          SUPABASE_SERVICE_ROLE_KEY: synthetic-service
+        run: npm run build

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import {
   HardHat, Wrench, Sparkles, Settings, Zap, ChefHat,
   Scissors, LayoutGrid, Minus, Plus,
@@ -331,10 +332,13 @@ return (
 
       <div className="max-w-[1200px] mx-auto h-[calc(100vh-64px)] flex flex-col overflow-hidden">
         {/* Header - Fixed */}
-        <div className="bg-white flex-shrink-0">
-          <h1 className="text-lg font-bold text-gray-900 py-3 px-4">
+        <div className="bg-white flex-shrink-0 flex items-center justify-between gap-3 px-4 py-3">
+          <h1 className="text-lg font-bold text-gray-900">
             {selectedCategory === 'all' ? 'All Services' : currentCategory?.name}
           </h1>
+          <Link href="/customer/book-service" className="shrink-0 text-sm font-semibold text-blue-700 hover:underline">
+            Book a partner service
+          </Link>
         </div>
 
         <div className="flex flex-1 overflow-hidden">

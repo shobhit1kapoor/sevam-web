@@ -24,5 +24,9 @@ export const JobTypeSchema = z.enum([
   JobType.CLEANING,
   JobType.AC_REPAIR,
   JobType.APPLIANCE_REPAIR,
+  JobType.COOKING,
+  JobType.LABOUR,
+  JobType.GROOMING,
+  JobType.PEST_CONTROL,
   JobType.OTHER,
 ]);

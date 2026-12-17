@@ -25,6 +25,10 @@ enum JobType {
   CLEANING
   AC_REPAIR
   APPLIANCE_REPAIR
+  COOKING
+  LABOUR
+  GROOMING
+  PEST_CONTROL
   OTHER
 }
 
@@ -196,6 +200,9 @@ model Job {
   worker         WorkerProfile? @relation("WorkerJobs", fields: [workerId], references: [id])
 
   type           JobType
+  serviceName    String?
+  city           String?
+  area           String?
   status         JobStatus      @default(PENDING)
   description    String
 
@@ -368,7 +375,11 @@ model WalletTransaction {
 }
 
 model BookingAssignment {
+  sharedLat          Float?
+  sharedLng          Float?
+  sharedLocationMs   BigInt?
   id                 String         @id @default(cuid())
+  workerStatus       String         @default("REQUESTED")
   jobId              String         @unique
   job                Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
 

@@ -35,6 +35,7 @@ export interface JobSummary {
 }
 
 export interface JobDetails extends JobSummary {
+  workerStatus?: string | null;
   description: string;
   lat: number;
   lng: number;
@@ -68,6 +69,10 @@ export const JOB_TYPE_META: Record<JobType, JobTypeMeta> = {
   CLEANING:         { value: "CLEANING",         label: "Cleaning",          icon: "🧹", basePrice: 350 },
   AC_REPAIR:        { value: "AC_REPAIR",        label: "AC Repair",         icon: "❄️", basePrice: 700 },
   APPLIANCE_REPAIR: { value: "APPLIANCE_REPAIR", label: "Appliance Repair",  icon: "📺", basePrice: 500 },
+  COOKING:          { value: "COOKING", label: "House Cooking", icon: "🍳", basePrice: 350 },
+  LABOUR:           { value: "LABOUR", label: "Labour", icon: "📦", basePrice: 400 },
+  GROOMING:         { value: "GROOMING", label: "Haircut/Grooming", icon: "✂", basePrice: 450 },
+  PEST_CONTROL:     { value: "PEST_CONTROL", label: "Pest Control", icon: "⌂", basePrice: 600 },
   OTHER:            { value: "OTHER",            label: "Other",             icon: "🔩", basePrice: 300 },
 };
 
