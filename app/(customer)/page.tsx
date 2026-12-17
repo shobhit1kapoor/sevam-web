@@ -11,7 +11,7 @@ import { MapErrorBoundary } from "@/components/MapErrorBoundary";
 import { Suspense } from "react";
 import { createJob } from "@/server/actions/jobs/create-job";
 import { formatPrice } from "@/lib/utils/pricing";
-import { estimatePrice } from "@/lib/utils/pricing";
+import { getPartnerQuote } from "@/server/actions/jobs/partner-quote";
 import type { JobType } from "@/lib/generated/prisma/client";
 import type { LatLng } from "@/types/job";
 import { partnerCatalog } from "@/lib/server/jobs/partner_catalog";
@@ -35,6 +35,9 @@ export default function CustomerHomePage() {
   const [location,    setLocation]    = useState<LatLng | null>(null);
   const [error,       setError]       = useState<string | null>(null);
   const [loading,     setLoading]     = useState(false);
+  const [quote, setQuote] = useState<number | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteRevision, setQuoteRevision] = useState(0);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -46,7 +49,18 @@ export default function CustomerHomePage() {
     if (partnerCatalog[entry[0]]?.includes(requestedService)) setServiceName(requestedService);
   }, []);
 
-  const estimate = type ? estimatePrice(type as JobType) : null;
+  useEffect(() => {
+    let current = true;
+    setQuote(null);
+    if (!type || !serviceName) { setQuoteLoading(false); return; }
+    setQuoteLoading(true);
+    getPartnerQuote(type, serviceName).then(value => {
+      if (current) setQuote(value);
+    }).catch(() => { if (current) setQuote(null); }).finally(() => {
+      if (current) setQuoteLoading(false);
+    });
+    return () => { current = false; };
+  }, [type, serviceName, quoteRevision]);
 
   const handleLocationPick = useCallback((latlng: LatLng) => {
     setLocation(latlng);
@@ -58,6 +72,7 @@ export default function CustomerHomePage() {
 
     if (!type)     return setError("Please select a job type.");
     if (!serviceName || !city.trim() || !area.trim()) return setError("Select a service and enter your city and area.");
+    if (quote === null || quoteLoading) return setError("A confirmed price is required to book.");
     if (!address)  return setError("Please enter your address.");
     if (!location) return setError("Please pick your location on the map.");
     if (description.length < 10) return setError("Description must be at least 10 characters.");
@@ -65,7 +80,7 @@ export default function CustomerHomePage() {
     setLoading(true);
     const result = await createJob({
       type: type as JobType,
-      serviceName, city, area,
+      serviceName, city, area, quotedPrice: quote,
       description,
       address,
       lat: location.lat,
@@ -75,6 +90,7 @@ export default function CustomerHomePage() {
 
     if (!result.ok) {
       setError(result.error);
+      setQuoteRevision(value => value + 1);
       return;
     }
 
@@ -139,23 +155,14 @@ export default function CustomerHomePage() {
         </div>
 
         {/* Price estimate */}
-        {estimate && (
+        {serviceName && (
           <Card>
             <CardContent className="py-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted">Estimated Price</p>
-                  <p className="text-xl font-bold text-foreground">
-                    {formatPrice(estimate.total)}
-                  </p>
-                </div>
-                <div className="text-right text-xs text-muted">
-                  <p>Base: {formatPrice(estimate.base)}</p>
-                  {estimate.distanceSurcharge > 0 && (
-                    <p>Distance: +{formatPrice(estimate.distanceSurcharge)}</p>
-                  )}
-                </div>
-              </div>
+              <p className="text-sm text-muted">Booking price</p>
+              <p className="text-xl font-bold text-foreground">
+                {quoteLoading ? "Loading quote..." : quote === null ? "Price unavailable" : formatPrice(quote)}
+              </p>
+              {!quoteLoading && quote === null && <button type="button" className="text-sm text-blue-700" onClick={() => setQuoteRevision(value => value + 1)}>Retry</button>}
             </CardContent>
           </Card>
         )}
@@ -166,7 +173,7 @@ export default function CustomerHomePage() {
           </p>
         )}
 
-        <Button type="submit" className="w-full" size="lg" isLoading={loading}>
+        <Button type="submit" className="w-full" size="lg" isLoading={loading} disabled={quote === null || quoteLoading}>
           Book Now
         </Button>
       </form>

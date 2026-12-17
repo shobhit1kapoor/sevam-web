@@ -3,13 +3,12 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getSession } from "@/lib/auth/session";
-import { estimatePrice } from "@/lib/utils/pricing";
 import { checkRateLimit, customerJobLimiter } from "@/lib/utils/rate-limit";
 import { sanitizeDescription, sanitizeAddress } from "@/lib/utils/sanitize";
 import { captureError } from "@/lib/utils/monitoring";
 import { JobTypeSchema, LatitudeSchema, LongitudeSchema } from "@/lib/validation/schemas";
 import type { ActionResult } from "@/types/auth";
-import { partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
+import { confirmedPartnerPrice, partnerBookingMetadata } from "@/lib/server/jobs/partner-booking";
 
 // ─── Validation schema ────────────────────────────────────────────────────────
 
@@ -22,6 +21,7 @@ const JobSchema = z.object({
   serviceName: z.string().max(100),
   city: z.string().max(120),
   area: z.string().max(200),
+  quotedPrice: z.number().int().positive(),
 });
 
 export type CreateJobInput = z.infer<typeof JobSchema>;
@@ -68,13 +68,15 @@ export async function createJob(
     return { ok: false, error: sanitizedParse.error.issues[0].message, code: "SERVER_ERROR" };
   }
 
-  // Estimate price (no worker location yet — use base price)
-  const { total: estimatedPrice } = estimatePrice(type);
-  if (estimatedPrice <= 0) return { ok: false, error: "Pricing is not configured for this service.", code: "SERVER_ERROR" };
-
   try {
-    // Create job
-    const job = await prisma.job.create({
+    // Hold the rate row until the booking is committed so edits cannot race confirmation.
+    const result = await prisma.$transaction(async tx => {
+      const rates = await tx.$queryRaw<Array<{ amount_inr: number }>>`
+        select amount_inr from public.partner_service_rates
+        where job_type = ${type} and service_name = ${metadata.serviceName} for share`;
+      const estimatedPrice = rates[0]?.amount_inr ?? null;
+      if (estimatedPrice === null || !confirmedPartnerPrice(parsed.data.quotedPrice, estimatedPrice)) return null;
+      const job = await tx.job.create({
       data: {
         customerId:     session.userId,
         type,
@@ -86,11 +88,14 @@ export async function createJob(
         estimatedPrice,
         status: "PENDING",
       },
+      });
+      return { jobId: job.id, estimatedPrice };
     });
+    if (!result) return { ok: false, error: "The price changed or is unavailable. Refresh your quote before booking.", code: "SERVER_ERROR" };
 
     // The database outbox dispatches eligible partner notifications.
 
-    return { ok: true, data: { jobId: job.id, estimatedPrice } };
+    return { ok: true, data: result };
   } catch (err) {
     captureError(err, { action: "createJob", userId: session.userId });
     return { ok: false, error: "Failed to create job. Please try again.", code: "SERVER_ERROR" };

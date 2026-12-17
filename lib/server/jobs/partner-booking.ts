@@ -46,3 +46,7 @@ export function partnerBookingMetadata(type: JobType, serviceName: string, city:
     !city.trim() || !area.trim() || city.trim().length > 120 || area.trim().length > 200) return null;
   return { serviceName, city: city.trim(), area: area.trim() };
 }
+
+export function confirmedPartnerPrice(quoted: number, current: number | null): boolean {
+  return current !== null && Number.isSafeInteger(current) && current > 0 && quoted === current;
+}

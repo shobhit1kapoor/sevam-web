@@ -11,8 +11,15 @@ require.extensions[".ts"] = (module, filename) => {
   });
   module._compile(compiled.outputText, filename);
 };
-const { partnerBookingMetadata, partnerJobTypes, matchPartnerService } = require("../lib/server/jobs/partner-booking.ts");
+const { partnerBookingMetadata, partnerJobTypes, matchPartnerService, confirmedPartnerPrice } = require("../lib/server/jobs/partner-booking.ts");
 const { partnerCatalog } = require("../lib/server/jobs/partner_catalog.ts");
+
+test("requires a current positive server price and explicit confirmation", () => {
+  assert.equal(confirmedPartnerPrice(500, 500), true);
+  for (const current of [null, 0, -1, 501, NaN, Infinity, 500.5]) {
+    assert.equal(confirmedPartnerPrice(500, current), false);
+  }
+});
 
 test("customer catalog labels resolve to canonical partner services", () => {
   assert.deepEqual(matchPartnerService("Plumbing", "Leak Repair"), { type: "PLUMBING", service: "Leak repair" });
