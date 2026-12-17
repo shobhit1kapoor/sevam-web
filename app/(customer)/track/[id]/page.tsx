@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
-import { createClient } from "@/lib/db/supabase";
 import { getJobDetails } from "@/server/actions/jobs/customer-jobs";
 import { LazyTrackingMap as TrackingMap, MapSkeleton } from "@/components/maps";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
@@ -45,10 +44,11 @@ export default function TrackJobPage() {
       const result = await getJobDetails(id);
       if (result.ok) {
         setJob(result.data);
-        if (result.data.workerLat != null && result.data.workerLng != null) {
-          setWorker({ lat: result.data.workerLat, lng: result.data.workerLng });
-        }
+        setWorker(result.data.workerLat != null && result.data.workerLng != null
+          ? { lat: result.data.workerLat, lng: result.data.workerLng } : undefined);
       } else {
+        setJob(null);
+        setWorker(undefined);
         setLoadError(result.error ?? "Failed to load job");
       }
     } catch (err) {
@@ -63,22 +63,6 @@ export default function TrackJobPage() {
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
     return () => clearInterval(timer);
   }, [load]);
-
-  // Realtime worker location
-  useEffect(() => {
-    if (!id) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`job:${id}`)
-      .on("broadcast", { event: "WORKER_LOCATION" }, ({ payload }: { payload: Record<string, unknown> }) => {
-        if (payload?.lat != null && payload?.lng != null) {
-          setWorker({ lat: payload.lat as number, lng: payload.lng as number });
-        }
-      })
-      .subscribe();
-
-    return () => { void supabase.removeChannel(channel); };
-  }, [id]);
 
   if (loading) return <PageSpinner />;
 

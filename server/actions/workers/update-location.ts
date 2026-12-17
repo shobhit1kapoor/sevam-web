@@ -3,7 +3,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getSession } from "@/lib/auth/session";
-import { createClient } from "@/lib/db/supabase-server";
 import { checkRateLimit, workerLocationLimiter } from "@/lib/utils/rate-limit";
 import { captureError } from "@/lib/utils/monitoring";
 import { LatitudeSchema, LongitudeSchema } from "@/lib/validation/schemas";
@@ -24,7 +23,7 @@ const LocationSchema = z.object({
  * - Zod validation: finite lat/lng within bounds.
  * - P0-B1: Redis rate limit — max 50 updates per worker per hour.
  * - DB throttle: max 1 update per 10 s (race-safe via updateMany WHERE).
- * - Broadcasts location over Supabase Realtime if worker has an active job.
+ * - Authorized job details expose the stored location to the job owner.
  */
 export async function updateWorkerLocation(
   lat: number,
@@ -53,16 +52,7 @@ export async function updateWorkerLocation(
   }
 
   try {
-    const profile = await prisma.workerProfile.findUnique({
-      where:   { userId: session.userId },
-      include: {
-        jobs: {
-          where:  { status: { in: ["ACCEPTED", "IN_PROGRESS"] } },
-          select: { id: true },
-          take:   1,
-        },
-      },
-    });
+    const profile = await prisma.workerProfile.findUnique({ where: { userId: session.userId }, select: { id: true } });
 
     if (!profile)
       return { ok: false, error: "Worker profile not found.", code: "SERVER_ERROR" };
@@ -76,24 +66,6 @@ export async function updateWorkerLocation(
     });
 
     if (count === 0) return { ok: true }; // throttled — not an error
-
-    const activeJob = profile.jobs[0];
-    if (activeJob) {
-      try {
-        const supabase = createClient();
-        await supabase.channel(`job:${activeJob.id}`).send({
-          type:    "broadcast",
-          event:   "WORKER_LOCATION", // must match customer TrackingMap subscription
-          payload: { lat: parsed.data.lat, lng: parsed.data.lng, ts: Date.now() },
-        });
-      } catch (broadcastErr) {
-        captureError(broadcastErr, {
-          action: "updateWorkerLocation:broadcast",
-          userId: session.userId,
-          jobId:  activeJob.id,
-        });
-      }
-    }
 
     return { ok: true };
   } catch (err) {
