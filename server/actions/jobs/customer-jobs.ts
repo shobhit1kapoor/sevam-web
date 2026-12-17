@@ -82,7 +82,7 @@ export async function getJobDetails(
       worker: {
         include: { user: { select: { name: true, phone: true } } },
       },
-      assignment: { select: { workerStatus: true } },
+      assignment: { select: { workerStatus: true, workerId: true, sharedLat: true, sharedLng: true, sharedLocationMs: true } },
       payment: {
         select: { id: true, status: true, amount: true, razorpayOrderId: true },
       },
@@ -103,7 +103,8 @@ export async function getJobDetails(
     return { ok: false, error: "Not authorised.", code: "SERVER_ERROR" };
   }
 
-  const location = trackingLocation(job.status, job.assignment?.workerStatus, job.worker);
+  const location = trackingLocation(job.status, job.assignment?.workerStatus,
+    job.assignment?.workerId === job.worker?.id ? job.assignment : null);
   const details: JobDetails = {
     workerStatus: job.assignment?.workerStatus ?? null,
     id:             job.id,

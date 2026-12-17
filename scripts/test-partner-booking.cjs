@@ -17,15 +17,15 @@ const { trackingLocation } = require("../lib/server/jobs/tracking-location.ts");
 
 test("tracking shares only recent valid coordinates during an active assignment", () => {
   const now = 1_800_000_000_000;
-  const worker = { lat: 18.5, lng: 73.8, lastLocUpdateMs: BigInt(now - 1000) };
+  const worker = { sharedLat: 18.5, sharedLng: 73.8, sharedLocationMs: BigInt(now - 1000) };
   assert.deepEqual(trackingLocation("ACCEPTED", "ON_THE_WAY", worker, now), { lat: 18.5, lng: 73.8 });
   assert.deepEqual(trackingLocation("IN_PROGRESS", "STARTED", worker, now), { lat: 18.5, lng: 73.8 });
   for (const [status, assignment, position] of [
     ["PENDING", "ON_THE_WAY", worker], ["COMPLETED", "STARTED", worker],
     ["ACCEPTED", "ACCEPTED", worker], ["ACCEPTED", null, worker],
-    ["ACCEPTED", "ARRIVED", { ...worker, lastLocUpdateMs: BigInt(now - 120001) }],
-    ["ACCEPTED", "ARRIVED", { ...worker, lastLocUpdateMs: BigInt(now + 1) }],
-    ["ACCEPTED", "ARRIVED", { ...worker, lat: 91 }],
+    ["ACCEPTED", "ARRIVED", { ...worker, sharedLocationMs: BigInt(now - 120001) }],
+    ["ACCEPTED", "ARRIVED", { ...worker, sharedLocationMs: BigInt(now + 1) }],
+    ["ACCEPTED", "ARRIVED", { ...worker, sharedLat: 91 }],
   ]) assert.equal(trackingLocation(status, assignment, position, now), null);
 });
 
