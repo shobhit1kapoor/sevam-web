@@ -7,6 +7,19 @@ export const partnerJobTypes = {
   "House Cooking": "COOKING", Labour: "LABOUR", "Haircut/Grooming": "GROOMING", "Pest Control": "PEST_CONTROL",
 } as const satisfies Record<string, JobType>;
 
+// The customer catalog uses trade names and title case; persist only the
+// canonical partner service spelling used by the matching guard.
+export function matchPartnerService(categoryName: string, serviceName: string) {
+  const aliases: Record<string, keyof typeof partnerJobTypes> = {
+    Plumbing: "Plumber", Electrical: "Electrician", Cleaning: "House Help",
+    "Chef / Cooking": "House Cooking", Grooming: "Haircut/Grooming",
+  };
+  const category = aliases[categoryName] ?? categoryName;
+  if (!Object.hasOwn(partnerJobTypes, category)) return null;
+  const service = partnerCatalog[category]?.find(value => value.toLowerCase() === serviceName.trim().toLowerCase());
+  return { type: partnerJobTypes[category as keyof typeof partnerJobTypes], service: service ?? "" };
+}
+
 export function partnerBookingMetadata(type: JobType, serviceName: string, city: string, area: string) {
   const category = Object.keys(partnerJobTypes).find(key => partnerJobTypes[key as keyof typeof partnerJobTypes] === type);
   if (!category || !partnerCatalog[category].includes(serviceName) ||

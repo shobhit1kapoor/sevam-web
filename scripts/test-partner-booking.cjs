@@ -11,8 +11,14 @@ require.extensions[".ts"] = (module, filename) => {
   });
   module._compile(compiled.outputText, filename);
 };
-const { partnerBookingMetadata, partnerJobTypes } = require("../lib/server/jobs/partner-booking.ts");
+const { partnerBookingMetadata, partnerJobTypes, matchPartnerService } = require("../lib/server/jobs/partner-booking.ts");
 const { partnerCatalog } = require("../lib/server/jobs/partner_catalog.ts");
+
+test("customer catalog labels resolve to canonical partner services", () => {
+  assert.deepEqual(matchPartnerService("Plumbing", "Leak Repair"), { type: "PLUMBING", service: "Leak repair" });
+  assert.deepEqual(matchPartnerService("Electrician", "Wiring / Rewiring"), { type: "ELECTRICAL", service: "" });
+  assert.equal(matchPartnerService("Unknown", "Leak Repair"), null);
+});
 
 test("every partner service maps to its job type and structured locality", () => {
   assert.deepEqual(Object.keys(partnerJobTypes).sort(), Object.keys(partnerCatalog).sort());

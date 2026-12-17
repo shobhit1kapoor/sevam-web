@@ -3,8 +3,7 @@
 import { X, Star, Clock, Minus, Plus } from 'lucide-react';
 import type { SubService } from '../types';
 import Link from 'next/link';
-import { partnerJobTypes } from '@/lib/server/jobs/partner-booking';
-import { partnerCatalog } from '@/lib/server/jobs/partner_catalog';
+import { matchPartnerService } from '@/lib/server/jobs/partner-booking';
 
 interface ServicePopupProps {
   service: SubService;
@@ -23,9 +22,7 @@ export default function ServicePopup({
 }: ServicePopupProps) {
   const isInCart = quantity > 0;
   const originalPrice = Math.round(service.price * 1.3);
-  const category = Object.keys(partnerJobTypes).find(name => name === service.categoryName);
-  const bookingType = category && partnerCatalog[category]?.includes(service.name)
-    ? partnerJobTypes[category as keyof typeof partnerJobTypes] : null;
+  const booking = matchPartnerService(service.categoryName, service.name);
 
   return (
     <div
@@ -105,10 +102,10 @@ export default function ServicePopup({
 
           {/* CTA Button */}
           <div className="pt-2 border-t border-gray-100">
-            {bookingType && <Link
-              href={`/customer/book-service?type=${encodeURIComponent(bookingType)}&service=${encodeURIComponent(service.name)}`}
+            {booking && <Link
+              href={`/customer/book-service?type=${encodeURIComponent(booking.type)}&service=${encodeURIComponent(booking.service)}`}
               className="mb-3 flex h-12 items-center justify-center rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700"
-            >Book service</Link>}
+            >{booking.service ? "Book service" : "Choose a bookable service"}</Link>}
             {isInCart ? (
 // Stepper - Blue
             <div className="flex items-center justify-between h-12 bg-blue-50 border border-blue-200 rounded-xl px-2">
